@@ -15,8 +15,8 @@
 -- pose. The game's mech, torso and stick logic never see it.
 -- (Previous free-look version: MW5HeadTrack\main_freelook.lua.bak.)
 --
--- Keys: F7 toggle tracking, F8 dump camera info to UE4SS.log, F9 recenter,
--- F10 invert pitch, F11 invert yaw, Shift+F10 invert roll, Shift+F11 invert sideways lean.
+-- Keys: F6 toggle head-aimed arms, F7 toggle tracking, F8 dump camera info to UE4SS.log,
+-- F9 recenter, F10 invert pitch, F11 invert yaw, Shift+F10 invert roll, Shift+F11 invert sideways lean.
 -- Settings live in MW5HeadTrack.ini next to this mod's Scripts folder; the invert
 -- keys save to it. The values below are the defaults written when it is missing.
 
@@ -38,6 +38,7 @@ local Config = {
     MaxX = 30.0,           -- cm; keeps the eye from going through the canopy or seat
     MaxY = 30.0,
     MaxZ = 20.0,
+    HeadAimArms = 1,       -- 1 = arms aim where you look (within ArmTwistBounds), 0 = off (F6 toggles)
     UpdateMs = 250,        -- housekeeping loop (object lookups); the view updates every frame
 }
 
@@ -73,6 +74,8 @@ local IniLayout = {
     { comment = "Limits: degrees, then cm (keep the eye inside the cockpit)." },
     { key = "MaxYaw" }, { key = "MaxPitch" }, { key = "MaxRoll" },
     { key = "MaxX" }, { key = "MaxY" }, { key = "MaxZ" },
+    { comment = "Head-aimed arms: 1 = on (arms follow head within chassis ArmTwistBounds), 0 = off. F6 toggles in game." },
+    { key = "HeadAimArms" },
     { section = "TrackIR" },
     { comment = "TrackIR profile the mod registers as. MW5 has no profile of its own; 13302 shows as \"Freespace 2\"." },
     { key = "ProfileID", default = 13302 },
@@ -274,9 +277,37 @@ local function HeadOffset()
 end
 
 local cachedPcm = nil     -- refreshed by the housekeeping loop
+local cachedTtc = nil     -- MWTorsoTwistComponent on the current mech
+local armBounds = { minYaw = -30.0, maxYaw = 30.0, minPitch = -30.0, maxPitch = 30.0 }
 local cockpit = false     -- view target is a mech, refreshed by the housekeeping loop
 local frames, nextStats = 0, 0
 local lastBase, lastFinal = nil, nil
+
+-- Aims the mech's arms along the head-look direction, clamped to the chassis's
+-- physical ArmTwistBounds. Respects in-game Arm Lock.
+local function ApplyHeadAimArms(head)
+    if Config.HeadAimArms == 0 or not cachedTtc or not cachedTtc:IsValid() then return end
+    local ttc = cachedTtc
+    if ttc.bArmlockEnabled then return end
+
+    local torsoTarget = ttc.TorsoInput.TorsoTarget
+    local offYaw = Clamp(head.Yaw, armBounds.minYaw, armBounds.maxYaw)
+    local offPitch = Clamp(head.Pitch, armBounds.minPitch, armBounds.maxPitch)
+
+    local desired = { Yaw = torsoTarget.Yaw + offYaw, Pitch = torsoTarget.Pitch + offPitch }
+    ttc.TorsoInput.ArmTarget = desired
+    ttc.AimAssistTorsoInput.ArmTarget = desired
+    ttc.ArmTwist = desired
+end
+
+local function ResetHeadAimArms()
+    if not cachedTtc or not cachedTtc:IsValid() then return end
+    local torsoTarget = cachedTtc.TorsoInput.TorsoTarget
+    local reset = { Yaw = torsoTarget.Yaw, Pitch = torsoTarget.Pitch }
+    cachedTtc.TorsoInput.ArmTarget = reset
+    cachedTtc.AimAssistTorsoInput.ArmTarget = reset
+    cachedTtc.ArmTwist = { Yaw = cachedTtc.TorsoTwist.Yaw, Pitch = cachedTtc.TorsoTwist.Pitch }
+end
 
 -- Runs from the camera manager's tick, moved to TG_PostUpdateWork: after the
 -- game's camera update, before rendering reads the cached POV.
@@ -304,13 +335,23 @@ local function Update()
     cache.POV.Location = loc
     pcm.ViewTarget.POV.Location = loc
 
+    ApplyHeadAimArms(head)
+
     frames = frames + 1
     if os.clock() >= nextStats then
         nextStats = os.clock() + 5
         local r = pcm.CameraCachePrivate.POV.Rotation
-        Log("stats: %d frames; head %.1f/%.1f/%.1f; offset %.1f/%.1f/%.1f cm; base %.1f/%.1f; final %.1f/%.1f (readback %.1f/%.1f)",
+        local armInfo = ""
+        if cachedTtc and cachedTtc:IsValid() then
+            local tt = cachedTtc.TorsoTwist
+            local aw = cachedTtc.ArmTwist
+            armInfo = string.format("; arms[%s] torso=%.1f/%.1f arm=%.1f/%.1f",
+                Config.HeadAimArms ~= 0 and "on" or "off",
+                tt.Pitch, tt.Yaw, aw.Pitch, aw.Yaw)
+        end
+        Log("stats: %d frames; head %.1f/%.1f/%.1f; offset %.1f/%.1f/%.1f cm; base %.1f/%.1f; final %.1f/%.1f (readback %.1f/%.1f)%s",
             frames, head.Pitch, head.Yaw, head.Roll, offset.X, offset.Y, offset.Z,
-            base.Pitch, base.Yaw, final.Pitch, final.Yaw, r.Pitch, r.Yaw)
+            base.Pitch, base.Yaw, final.Pitch, final.Yaw, r.Pitch, r.Yaw, armInfo)
         frames = 0
     end
 end
@@ -364,6 +405,24 @@ LoopAsync(Config.UpdateMs, function()
                 end
                 cachedPcm = pcm
                 cockpit = pcm ~= nil and InCockpit(pcm) and EnsureHolder()
+                if cockpit then
+                    local mech = pcm.ViewTarget.Target
+                    local ttc = mech.TorsoTwistComponent
+                    if ttc and ttc:IsValid() then
+                        cachedTtc = ttc
+                        local okB, b = pcall(function() return ttc.TorsoStats.ArmTwistBounds end)
+                        if okB and b then
+                            armBounds.minYaw = b.bIsYawUnbound and -180.0 or b.Low.Yaw
+                            armBounds.maxYaw = b.bIsYawUnbound and 180.0 or b.High.Yaw
+                            armBounds.minPitch = b.bIsPitchUnbound and -89.0 or b.Low.Pitch
+                            armBounds.maxPitch = b.bIsPitchUnbound and 89.0 or b.High.Pitch
+                        end
+                    else
+                        cachedTtc = nil
+                    end
+                else
+                    cachedTtc = nil
+                end
             end)
             if not ok then Log("housekeeping error: %s", tostring(err)) end
             busy = false
@@ -388,7 +447,16 @@ local function DumpCameraInfo()
         Log("last frame: base %.1f/%.1f/%.1f final %.1f/%.1f/%.1f", lastBase.Pitch, lastBase.Yaw, lastBase.Roll,
             lastFinal.Pitch, lastFinal.Yaw, lastFinal.Roll)
     end
-    Log("pitch scale %.1f yaw scale %.1f", Config.PitchScale, Config.YawScale)
+    Log("pitch scale %.1f yaw scale %.1f head-aim arms %s",
+        Config.PitchScale, Config.YawScale, Config.HeadAimArms ~= 0 and "on" or "off")
+    if cachedTtc and cachedTtc:IsValid() then
+        local tt = cachedTtc.TorsoTwist
+        local aw = cachedTtc.ArmTwist
+        Log("arms: armlock=%s bounds yaw[%.1f, %.1f] pitch[%.1f, %.1f] torso=%.1f/%.1f arm=%.1f/%.1f",
+            tostring(cachedTtc.bArmlockEnabled),
+            armBounds.minYaw, armBounds.maxYaw, armBounds.minPitch, armBounds.maxPitch,
+            tt.Pitch, tt.Yaw, aw.Pitch, aw.Yaw)
+    end
     if holder and holder:IsValid() then
         local hr = holder.RelativeRotation
         local hl = holder.RelativeLocation
@@ -397,8 +465,20 @@ local function DumpCameraInfo()
     Log("---- end dump ----")
 end
 
+RegisterKeyBind(Key.F6, function()
+    Config.HeadAimArms = (Config.HeadAimArms ~= 0) and 0 or 1
+    SaveSettings()
+    if Config.HeadAimArms == 0 then
+        ExecuteInGameThread(function() pcall(ResetHeadAimArms) end)
+    end
+    Log("head-aimed arms %s (saved)", Config.HeadAimArms ~= 0 and "on" or "off")
+end)
+
 RegisterKeyBind(Key.F7, function()
     Config.Enabled = not Config.Enabled
+    if not Config.Enabled then
+        ExecuteInGameThread(function() pcall(ResetHeadAimArms) end)
+    end
     Log("tracking %s", Config.Enabled and "on" or "off")
 end)
 
@@ -429,5 +509,5 @@ InvertKey(Key.F11, nil, "YawScale", "yaw")
 InvertKey(Key.F10, { ModifierKey.SHIFT }, "RollScale", "roll")
 InvertKey(Key.F11, { ModifierKey.SHIFT }, "YScale", "sideways")
 
-Log("v%s loaded (F7 toggle, F8 dump, F9 recenter, F10/F11 invert pitch/yaw, Shift+F10/F11 invert roll/sideways)",
+Log("v%s loaded (F6 head-aim arms, F7 toggle, F8 dump, F9 recenter, F10/F11 invert pitch/yaw, Shift+F10/F11 invert roll/sideways)",
     VERSION)

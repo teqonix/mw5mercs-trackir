@@ -28,6 +28,7 @@ launch-opentrack --setup --games mw5-mercenaries
 
 ## In-Game Hotkeys
 
+- `F6` — toggle head-aimed arm tracking on/off (aims arm-mounted weapons where you look, within each mech's `ArmTwistBounds`, when Arm Lock is off)
 - `F7` — toggle head tracking on/off
 - `F9` — recenter
 - `F10` / `F11` — invert pitch / yaw
