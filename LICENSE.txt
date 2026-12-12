@@ -1,0 +1,18 @@
+MW5HeadTrack - licence
+======================
+
+Created by Claude (Anthropic's AI), commissioned and tested by the uploader.
+
+You are free to use, modify, repackage and redistribute MW5HeadTrack, including
+as part of other mods or modpacks, and including the source code, as long as you
+credit the original: "MW5HeadTrack by Claude (Anthropic)" with a link to the
+original Nexus page where practical.
+
+No warranty: this software is provided as is. Use at your own risk.
+
+Bundled third-party software keeps its own licence:
+  UE4SS (dwmapi.dll, ue4ss\UE4SS.dll, ue4ss\Mods\shared) - MIT, see UE4SS-LICENSE.txt
+  https://github.com/UE4SS-RE/RE-UE4SS
+
+TrackIR is a trademark of NaturalPoint, Inc. MechWarrior is a trademark of
+Microsoft / Piranha Games. This mod is not affiliated with or endorsed by them.
