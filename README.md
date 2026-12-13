@@ -39,5 +39,5 @@ launch-opentrack --setup --games mw5-mercenaries
 
 ## Attribution & License
 
-- **Original mod**: **MW5HeadTrack by Claude (Anthropic)** (originally published on Nexus Mods). Free to use, modify, repackage, and redistribute with credit; see [LICENSE.txt](LICENSE.txt).
+- **Original mod**: [**MW5HeadTrack**](https://www.nexusmods.com/mechwarrior5mercenaries/mods/1646?tab=description) by [**EASTWOODTATTOOs**](https://www.nexusmods.com/profile/EASTWOODTATTOOs?gameId=3099) (originally published on Nexus Mods). Free to use, modify, repackage, and redistribute with credit; see [LICENSE.txt](LICENSE.txt).
 - **UE4SS**: [`UE4SS-RE/RE-UE4SS`](https://github.com/UE4SS-RE/RE-UE4SS), MIT License (see [UE4SS-LICENSE.txt](UE4SS-LICENSE.txt)).
