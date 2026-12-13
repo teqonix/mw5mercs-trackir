@@ -1,5 +1,7 @@
 # mw5mercs-trackir (`MW5HeadTrack` Overlay)
 
+![MW5HeadTrack TrackIR Demo](mw5mercs_trackir_demo_small.webp)
+
 Six-axis TrackIR / OpenTrack head tracking mod overlay for **MechWarrior 5: Mercenaries** (works on Windows and on Linux via Steam Proton + [`tobii-linux-trackir-games`](https://github.com/teqonix/tobii-linux-trackir-games)).
 
 This repository tracks the lightweight mod source and configuration overlay on top of upstream [`UE4SS-RE/RE-UE4SS`](https://github.com/UE4SS-RE/RE-UE4SS):
